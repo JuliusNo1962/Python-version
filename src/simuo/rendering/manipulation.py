@@ -45,11 +45,38 @@ class Projection:
         return 2 * depth * math.tan(math.radians(self.camera.field_of_view/2)) / self.height
 
 
+# ---------------------------------------------------------------------------
+# Helpers shared by the gizmos below
+# ---------------------------------------------------------------------------
+
 def segment_distance(point, a, b):
     delta = b-a
     t = float(np.clip(np.dot(point-a, delta) / max(1e-12, np.dot(delta, delta)), 0, 1))
     return float(np.linalg.norm(point - (a + delta*t)))
 
+
+def decompose_euler_xyz(m, previous_degrees):
+    """Inverse of Rx(a)*Ry(b)*Rz(c); matches object_matrix()'s rotation order.
+
+    previous_degrees: the pre-drag [x,y,z], used only to pick a continuous
+    branch in the rare gimbal-lock case (pitch == +/-90 deg).
+    """
+    sin_pitch = max(-1.0, min(1.0, m[2][0]))
+    pitch = math.asin(sin_pitch)
+    cos_pitch = math.cos(pitch)
+    if abs(cos_pitch) > 1e-6:
+        roll = math.atan2(-m[2][1], m[2][2])
+        yaw = math.atan2(-m[1][0], m[0][0])
+    else:
+        yaw = math.radians(previous_degrees[2])
+        combined = math.atan2(m[0][1], m[1][1])
+        roll = (combined - yaw) if sin_pitch > 0 else (yaw - combined)
+    return math.degrees(roll), math.degrees(pitch), math.degrees(yaw)
+
+
+# ---------------------------------------------------------------------------
+# Move gizmo
+# ---------------------------------------------------------------------------
 
 @dataclass
 class MoveHandle:
@@ -113,24 +140,9 @@ class MoveDrag:
         return {obj.identifier: {'position': position}}
 
 
-def decompose_euler_xyz(m, previous_degrees):
-    """Inverse of Rx(a)*Ry(b)*Rz(c); matches object_matrix()'s rotation order.
-
-    previous_degrees: the pre-drag [x,y,z], used only to pick a continuous
-    branch in the rare gimbal-lock case (pitch == +/-90 deg).
-    """
-    sin_pitch = max(-1.0, min(1.0, m[2][0]))
-    pitch = math.asin(sin_pitch)
-    cos_pitch = math.cos(pitch)
-    if abs(cos_pitch) > 1e-6:
-        roll = math.atan2(-m[2][1], m[2][2])
-        yaw = math.atan2(-m[1][0], m[0][0])
-    else:
-        yaw = math.radians(previous_degrees[2])
-        combined = math.atan2(m[0][1], m[1][1])
-        roll = (combined - yaw) if sin_pitch > 0 else (yaw - combined)
-    return math.degrees(roll), math.degrees(pitch), math.degrees(yaw)
-
+# ---------------------------------------------------------------------------
+# Rotate gizmo
+# ---------------------------------------------------------------------------
 
 @dataclass
 class RotateHandle:
@@ -258,6 +270,10 @@ class RotateDrag:
         self.feedback = f"Rotate {self.handle.key.upper()} by {self.total_degrees:.1f}°"
         return {obj.identifier: {'rotation': list(euler), 'position': position}}
 
+
+# ---------------------------------------------------------------------------
+# Box selection
+# ---------------------------------------------------------------------------
 
 def box_candidates(rendered_objects, projection, rect):
     """Select-through CPU fallback: clip mesh triangles to the selection frustum."""
