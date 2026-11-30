@@ -12,7 +12,7 @@ from simuo.rendering.picking import object_matrix, rotation_matrix
 
 AXIS_COLORS = ('#ed6867', '#83c66d', '#6d9ff2')
 
-ROTATE_RADIUS_PADDING = 1.15          # ring radius vs. the box's own circumscribing radius
+ROTATE_RADIUS_PIXELS = 100             # ring radius on screen, same idea as MoveGizmo's arrow length
 ROTATE_HIT_PIXELS = 7
 ROTATE_RING_SEGMENTS = 64
 
@@ -159,10 +159,10 @@ class RotateGizmo:
     """Full ring handles for the object's own local axes, centered on the object.
 
     Each ring is centered on the object's true bounding-box center (never
-    the move gizmo's user-chosen origin corner) and all three share one
-    radius - the smallest of the three per-axis circumscribing radii - so
-    they're all the same size instead of each hugging its own (possibly
-    non-cubic) cross-section.
+    the move gizmo's user-chosen origin corner). All three share one radius,
+    sized in screen pixels the same way MoveGizmo sizes its arrows, so the
+    rings stay a constant size on screen regardless of camera distance
+    instead of shrinking/growing with the object's projected size.
     """
 
     def __init__(self, obj, projection):
@@ -177,11 +177,10 @@ class RotateGizmo:
         origin = object_center(obj)
         model = object_matrix(obj)
         columns = [glm.normalize(glm.vec3(model[i])) for i in range(3)]
-        # Half-size of the box along each local axis; a length, so it's the
-        # same whether measured before or after rotation.
-        half_size = [(obj.localMax[axis] - obj.localMin[axis]) * 0.5 * obj.scale[axis] for axis in range(3)]
-        radius = min(math.hypot(half_size[(i + 1) % 3], half_size[(i + 2) % 3]) for i in range(3)) \
-            * ROTATE_RADIUS_PADDING
+        radius = projection.world_per_pixel(origin) * ROTATE_RADIUS_PIXELS
+        # half_size = [(obj.localMax[axis] - obj.localMin[axis]) * 0.5 * obj.scale[axis] for axis in range(3)]
+        # radius = min(math.hypot(half_size[(i + 1) % 3], half_size[(i + 2) % 3]) for i in range(3)) \
+        #     * ROTATE_RADIUS_PADDING
         if radius <= 0:
             return
 
