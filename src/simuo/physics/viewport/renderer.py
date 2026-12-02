@@ -21,36 +21,8 @@ from PySide6.QtGui import QCursor
 from simuo.rendering.camera import Camera  # Compatibility export for older callers
 from simuo.rendering.camera_controller import CameraController
 from simuo.physics.viewport.ray import Ray
-from simuo.physics.viewport.mover import Mover
 from simuo.parts.part_assets import loadObjFlatShaded  # Compatibility export for existing callers
 
-
-GIZMO_VERTEX_SHADER = """
-#version 330 core
-
-layout (location = 0) in vec3 in_position;
-
-uniform mat4 view;
-uniform mat4 projection;
-
-void main()
-{
-    gl_Position = projection * view * vec4(in_position, 1.0);
-}
-"""
-
-GIZMO_FRAGMENT_SHADER = """
-#version 330 core
-
-uniform vec3 color;
-
-out vec4 frag_color;
-
-void main()
-{
-    frag_color = vec4(color, 1.0);
-}
-"""
 
 DEBUG_RAY_VERTEX_SHADER = """
 #version 330 core
@@ -269,11 +241,7 @@ class OpenGLViewport(QOpenGLWidget):
         Returns:
             None.
         """
-        self.mover = None
         self.selectedObject = None
-        self.gizmoShader = None
-        self.gizmo_vao = None
-        self.gizmo_vbo = None
         self.axisShader = None
         self.debugRayShader = None
         self.debug_ray = None
@@ -343,7 +311,6 @@ class OpenGLViewport(QOpenGLWidget):
         Returns:
             None. Leaves the CPU scene and axis resources intact.
         """
-        self.mover = None
         self.selectedObject = None
         self.makeCurrent()
 
@@ -383,7 +350,6 @@ class OpenGLViewport(QOpenGLWidget):
             None. Leaves the CPU scene list unchanged and schedules a repaint.
         """
         if self.selectedObject is sceneObject:
-            self.mover = None
             self.selectedObject = None
         removed = [obj for obj in self.renderObjects if obj["SceneObject"] is sceneObject]
         if removed:
@@ -618,15 +584,6 @@ class OpenGLViewport(QOpenGLWidget):
             self.debug_ray_vao = glGenVertexArrays(1)
             self.debug_ray_vbo = glGenBuffers(1)
 
-        self.gizmoShader = compileProgram(
-            compileShader(GIZMO_VERTEX_SHADER, GL_VERTEX_SHADER),
-            compileShader(GIZMO_FRAGMENT_SHADER, GL_FRAGMENT_SHADER),
-            validate=validate_program,
-        )
-        if self.gizmo_vao is None:
-            self.gizmo_vao = glGenVertexArrays(1)
-            self.gizmo_vbo = glGenBuffers(1)
-        
 
     def resizeGL(
         self,
@@ -1014,8 +971,6 @@ class OpenGLViewport(QOpenGLWidget):
             None. Delegates the focus event after resetting input state.
         """
         self.keys.clear()
-        if self.mover is not None and self.mover.dragging_axis is not None:
-            self.mover.end_drag()
         if self.right_mouse_down:
             self.right_mouse_down = False
             self.ignore_center_event = False
@@ -1038,16 +993,10 @@ class OpenGLViewport(QOpenGLWidget):
             origin, direction = self.camera.mouse_ray(
                 event, width, height, projection, self.camera.view_matrix()
             )
-            if self.mover is not None:
-                axis = self.mover.hit_test(origin, direction)
-                if axis is not None:
-                    self.mover.begin_drag(axis, origin, direction)
-                    return
             ray = self.RenderRay(origin, direction, 100.0)
             objects = self.scene.objects if self.scene is not None else []
             hit = ray.checkCollisions(obj for obj in objects if obj.name != "Axis")
             self.selectedObject = hit["object"] if hit is not None else None
-            self.mover = Mover(self.selectedObject) if self.selectedObject is not None else None
             self.update()
         elif event.button() == Qt.RightButton:
             self.right_mouse_down = True
